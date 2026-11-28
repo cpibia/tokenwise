@@ -6,7 +6,7 @@
 
 **Spend tokens where the work needs them.** tokenwise is a Claude Code plugin that sizes every request before it runs and sets model and effort to match: a quick question goes to Haiku, a hard diagnosis to Opus at high effort, and a botched result is redone one level up.
 
-<p align="center"><img src=".github/assets/session.svg" alt="Five requests in a session started on Opus: a quick question runs on Haiku, real work goes back to Opus, a redo runs one tier up" width="880"></p>
+<p align="center"><img src=".github/assets/session.svg" alt="Five requests in a session started on Opus: a quick question runs on Haiku, real work runs on Sonnet at high effort, a redo asks to move up to Opus" width="880"></p>
 
 ```
 /plugin install tokenwise --marketplace cpibia/tokenwise
@@ -28,10 +28,10 @@ A session started on Opus:
 | You type | Tier | Runs on | Why |
 | -------- | ---- | ------- | --- |
 | "what day is it?" | 2 | Haiku · medium | a simple question on a small context |
-| "add validation to the login form" | 5 | Opus · medium | real work: back to the session model, no question asked |
-| "which files did you touch?" | 2 | Opus · medium | in the middle of work it waits for a second light request |
-| "and where is the test?" | 2 | Haiku · medium | second light request in a row: now it moves down |
-| "it doesn't work, redo it" | 6 | Opus · high | a redo runs one tier higher |
+| "add validation to the login form" | 5 | Sonnet · high | the first working request settles on its tier's level, lighter than Opus, no question asked |
+| "which files did you touch?" | 2 | Haiku · medium | a light request moves down at once; Sonnet keeps its cache warm |
+| "now add a test for it" | 5 | Sonnet · high | back to the model the session works on, its cache still warm |
+| "it doesn't work, redo it" | 6 | asks for Opus · high | a redo runs one tier higher, and Opus is above the level the session settled on |
 
 The status line shows the level whenever it differs from the session's own, and every decision is logged with its reason so you can check it.
 
@@ -64,19 +64,17 @@ Requires a Claude Code release with plugin function hooks, and access to the mod
 | 1 | Haiku 5.5 · low | chat, greetings, questions about the conversation |
 | 2 | Haiku 5.5 · medium | look up one fact or run one command and report it |
 | 3 | Sonnet 5.5 · medium | mechanical steps: commit and push, rename, run an existing script |
-| 4 | Sonnet 5.5 · high | everyday work with a clear scope |
-| 5 | Opus 5.5 · medium | features, new scripts, deploys, production and client data |
+| 4 | Sonnet 5.5 · high | everyday work with a clear scope, looking something up on the web or in connected tools and reporting on it |
+| 5 | Sonnet 5.5 · high | features, new scripts, deploys, production systems |
 | 6 | Opus 5.5 · high | diagnosis, irreversible operations, long unattended work |
 | 7 | Opus 5.5 · xhigh | very long autonomous work, intermittent defects, architecture, audits |
 | 8 | Fable 5.2 · high | only when tier 7 has failed or the problem is exceptionally hard |
 
-**Adjusts effort on its own.** On the model in use, effort follows the tier with no question asked. It rises at once and comes down only after two lighter requests in a row, so a quick question in the middle of heavy work does not deflate the next step.
+**Adjusts effort on its own.** On the model in use, effort follows the tier with no question asked, up or down at once: changing effort keeps the prompt cache, so there is nothing to wait for.
 
-**Moves to a lighter model while the context is small.** Below 40k tokens of context, work that needs less than the model in use runs on its tier's model, for example Sonnet for everyday work on a session opened on Opus: re-reading so little without the cache costs less than staying on the stronger model. Above it, the model stays and only the effort comes down. A redo never moves to a lighter model.
+**Moves to a lighter model when it pays off.** The prompt cache belongs to one model, so the first call on another model writes the whole context instead of reading it. tokenwise weighs that write against what the next couple of requests save on the lighter model, from list prices and the calls and output a request of that tier makes on average. In practice a question or a single command (tiers 1 and 2) runs on Haiku at almost any context size; everyday work moves from Opus to Sonnet while the context is under about 45k tokens, a feature or a deploy under about 100k, and from Fable well beyond that; otherwise the model stays and only the effort comes down. The next request that needs more goes back to the model the session works on, without asking, and finds its cache still warm. A redo never moves to a lighter model.
 
-**Moves light requests to Haiku.** A question or a single command (tiers 1 and 2) runs on Haiku while the context is under 100k tokens, the band where Haiku 5.5 bills at its base rate. There, writing the context to Haiku's cache costs about what a cache read on Opus does, and its output costs a fortieth of Opus's. The next request that needs more goes back to the model you started with, without asking, and finds its cache still warm. A redo never goes down.
-
-**Asks before switching to a stronger model.** Going above the model you started with mid-conversation makes Claude re-read everything without the prompt cache, so tokenwise proposes it and tells you what it costs. On the first working request of a session the switch is cheap: a lighter level, such as Sonnet on a session opened on Opus, is applied at once and becomes the model the session works on; a stronger one is recommended, and when that would be Sonnet it also offers Opus for the whole session, since a preparatory first step is often followed by heavier work.
+**Asks before switching to a stronger model.** Going above the model the session works on mid-conversation makes Claude re-read everything without the prompt cache, so tokenwise proposes it and tells you what it costs. On the first working request of a session the switch is cheap: a lighter level, such as Sonnet on a session opened on Opus, is applied at once and becomes the model the session works on; a stronger one is recommended, and when that would be Sonnet it also offers Opus for the whole session, since a preparatory first step is often followed by heavier work.
 
 **Escalates on rework.** When you say the last result is wrong or has to be redone, the redo runs at least one tier above the level that produced it. Repeating a failed attempt at the same level rarely fixes it; this is also the only way the scale reaches Fable for ordinary work.
 
@@ -164,7 +162,7 @@ claude plugin validate .
 claude plugin test .
 ```
 
-The policy (`hooks/policy.ts`) is pure and covered by tests: tier escalation, effort hysteresis, light requests on Haiku and the way back, the "keep" rule, fresh-start conditions, confirmation detection. `hooks/register.test.ts` plays the engine for a typed request and for the subagent path.
+The policy (`hooks/policy.ts`) is pure and covered by tests: tier escalation, the cost check behind every model switch, light requests on Haiku and the way back, the "keep" rule, fresh-start conditions, confirmation detection. `hooks/register.test.ts` plays the engine for a typed request and for the subagent path.
 
 ## License
 

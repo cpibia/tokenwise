@@ -9,6 +9,7 @@ import {
   effortOn,
   familyOf,
   isStrongerFamily,
+  priceOf,
   sameFamily,
 } from './tiers'
 
@@ -26,7 +27,6 @@ export type SessionView = {
   contextTokens: number
   active: Level | null
   settled: boolean
-  recentTiers: readonly TierId[]
   lastRunTier: TierId | null
   keptModel: string | null
   // The model the first working request settled on, when it differs from the session's own.
@@ -42,16 +42,47 @@ export type Plan =
 // pays off, and it does not settle the session, so the next working request is sized from the
 // model the person started with.
 const LIGHT_TIER = 2
-
-// Haiku 5.5 bills prompts above 100K tokens at five times the base rate. Below it, writing the
-// context to Haiku's cache costs about what a cache read on Opus does, and output is 40 times
-// cheaper; the stronger model's cache stays warm for the way back.
-const LIGHT_MODEL_MAX_CONTEXT = 100_000
 const LIGHT_MODEL = TIERS[1].model
 
-// Below this context, re-reading the conversation on another model without the cache costs
-// less than staying on a stronger model than the work needs.
-export const CHEAP_SWITCH_MAX_CONTEXT = 40_000
+// Measured on real sessions: model calls per request (each one re-reads the context) and output
+// tokens per request, by tier.
+const REQUEST_SHAPE: Record<TierId, { calls: number; outputTokens: number }> = {
+  1: { calls: 3, outputTokens: 1_300 },
+  2: { calls: 4, outputTokens: 2_000 },
+  3: { calls: 6, outputTokens: 2_600 },
+  4: { calls: 9, outputTokens: 4_800 },
+  5: { calls: 12, outputTokens: 7_500 },
+  6: { calls: 19, outputTokens: 14_600 },
+  7: { calls: 22, outputTokens: 25_000 },
+  8: { calls: 6, outputTokens: 4_300 },
+}
+
+// Lighter requests in the middle of heavier work come in runs of about two.
+const EXPECTED_LIGHT_RUN = 2
+
+// Claude Code caches with a one-hour lifetime, billed at twice the input price.
+const CACHE_WRITE_FACTOR = 2
+
+/**
+ * Whether moving the conversation from one model to another pays off for the next few requests
+ * of this tier. Caches are per model: the first call on the new model writes the whole context
+ * instead of reading it, while every later call reads it at the new model's price. Changing
+ * effort alone keeps the cache, so it needs no such check.
+ */
+export function switchPaysOff(from: string, to: string, contextTokens: number, tier: TierId): boolean {
+  if (sameFamily(from, to)) {
+    return false
+  }
+  const source = priceOf(from, contextTokens)
+  const target = priceOf(to, contextTokens)
+  const context = contextTokens / 1_000_000
+  const { calls, outputTokens } = REQUEST_SHAPE[tier]
+  const penalty = context * (CACHE_WRITE_FACTOR * target.input - target.cacheRead)
+  const savingPerRequest =
+    calls * context * (source.cacheRead - target.cacheRead) + (outputTokens / 1_000_000) * (source.output - target.output)
+
+  return EXPECTED_LIGHT_RUN * savingPerRequest > penalty
+}
 
 /**
  * The tier the work needs. When the person says the last result was wrong, the redo runs at
@@ -89,24 +120,29 @@ export function plan(view: SessionView, assessment: Assessment): Plan {
     return planOpening(view, current, tier)
   }
 
-  if (tier <= LIGHT_TIER && !assessment.rework && view.contextTokens <= LIGHT_MODEL_MAX_CONTEXT) {
+  if (tier <= LIGHT_TIER && !assessment.rework) {
     const effort = effortOn(LIGHT_MODEL, tier)
-    if (effort !== null) {
-      return planMove(view, current, tier, { model: LIGHT_MODEL, effort })
+    if (effort !== null && (sameFamily(current.model, LIGHT_MODEL) || switchPaysOff(current.model, LIGHT_MODEL, view.contextTokens, tier))) {
+      return planMove(current, tier, { model: LIGHT_MODEL, effort })
     }
   }
 
   const recommended = TIERS[tier]
-  if (!assessment.rework && view.contextTokens < CHEAP_SWITCH_MAX_CONTEXT && isStrongerFamily(current.model, recommended.model)) {
-    return planMove(view, current, tier, recommended)
+  if (sameFamily(current.model, recommended.model)) {
+    return planMove(current, tier, recommended)
   }
 
-  // After a light request on Haiku, work comes back to the session's working model without asking.
+  // After a light request on Haiku, work goes back to the session's working model, whose cache
+  // is still warm, unless the tier's own model is cheaper even after writing the context anew.
   const home = view.homeModel ?? view.sessionModel
   const model = isStrongerFamily(home, current.model) ? home : current.model
+  if (!assessment.rework && isStrongerFamily(model, recommended.model) && switchPaysOff(model, recommended.model, view.contextTokens, tier)) {
+    return planMove(current, tier, recommended)
+  }
+
   const effort = effortOn(model, tier)
   if (effort !== null) {
-    return planMove(view, current, tier, { model, effort })
+    return planMove(current, tier, { model, effort })
   }
 
   const fallback: Level = { model, effort: ceilingEffort(model) }
@@ -138,7 +174,7 @@ function planOpening(view: SessionView, current: { model: string; effort: Effort
 
   // The first working request is often a preparatory step: offering Opus now avoids a costly
   // switch later, when the conversation has grown.
-  const opus = TIERS[5].model
+  const opus = TIERS[6].model
   const wider =
     familyOf(recommended.model) === 'sonnet' ? { model: opus, effort: effortOn(opus, tier) ?? 'medium' } : null
   const fallback = { model: home, effort: effortOn(home, tier) ?? ceilingEffort(home) }
@@ -146,18 +182,11 @@ function planOpening(view: SessionView, current: { model: string; effort: Effort
   return { kind: 'ask', tier, recommended, fallback, wider, switchesModel: false }
 }
 
-function planMove(view: SessionView, current: { model: string; effort: Effort | null }, tier: TierId, level: Level): Plan {
+function planMove(current: { model: string; effort: Effort | null }, tier: TierId, level: Level): Plan {
   if (isSameLevel(current, level)) {
     return { kind: 'stay', tier, note: 'already at the right level' }
   }
-
-  // The level goes up at once but comes down only after two lighter requests in a row, so a
-  // quick question in the middle of heavy work does not deflate the next step.
-  const previous = view.recentTiers.at(-1)
   const isLowering = isLighter(level, current)
-  if (isLowering && previous !== undefined && previous > tier) {
-    return { kind: 'stay', tier, note: 'waiting for a second light request before lowering the level' }
-  }
   if (!sameFamily(level.model, current.model)) {
     return { kind: 'apply', tier, level, note: isLowering ? 'lighter model for a light request' : 'back to a stronger model' }
   }

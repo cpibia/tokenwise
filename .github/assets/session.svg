@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="372" viewBox="0 0 880 372" role="img" aria-labelledby="title desc">
   <title id="title">tokenwise in a session started on Opus</title>
-  <desc id="desc">Five requests in a row. "what day is it?" is tier 2 and runs on Haiku at medium effort. "add validation to the login form" is tier 5 and goes back to Opus at medium effort. "which files did you touch?" is tier 2 but stays on Opus while it waits for a second light request. "and where is the test?" is tier 2 and moves down to Haiku. "it doesn't work, redo it" is tier 6 and runs on Opus at high effort.</desc>
+  <desc id="desc">Five requests in a row. "what day is it?" is tier 2 and runs on Haiku at medium effort. "add validation to the login form" is tier 5, the first real work, and runs on Sonnet at high effort, which becomes the session's working model. "which files did you touch?" is tier 2 and moves down to Haiku at once. "now add a test for it" is tier 5 and goes back to Sonnet at high effort, its cache still warm. "it doesn't work, redo it" is tier 6 and asks before moving up to Opus at high effort.</desc>
   <style>
     .card { fill: #eef2f6; stroke: #d3dbe6; }
     .rule { stroke: #dbe2ec; }
@@ -10,14 +10,16 @@
     .note { fill: #4a5a75; font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .cell { fill: #f8fafc; stroke: #c3cfe0; }
     .haiku-row .on { fill: #bfd0f5; stroke: #bfd0f5; }
-    .opus-row .on { fill: #2f5be8; stroke: #2f5be8; }
+    .sonnet-row .on { fill: #86a3f3; stroke: #86a3f3; }
     .cell.up { fill: #ffc21a; stroke: #ffc21a; }
     .num { fill: #0f2340; font: 600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .chip-text { font: 600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .haiku { fill: #bfd0f5; }
     .haiku-text { fill: #0f2340; }
-    .opus { fill: #2f5be8; }
-    .opus-text { fill: #ffffff; }
+    .sonnet { fill: #86a3f3; }
+    .sonnet-text { fill: #0f2340; }
+    .ask { fill: none; stroke: #2f5be8; stroke-width: 1.5; stroke-dasharray: 4 3; }
+    .ask-text { fill: #2f5be8; }
     @media (prefers-color-scheme: dark) {
       .card { fill: #0f1a2e; stroke: #22314b; }
       .rule { stroke: #1c2a42; }
@@ -26,10 +28,9 @@
       .caret { fill: #4f6080; }
       .note { fill: #a3b1c8; }
       .cell { fill: #15223a; stroke: #2c3d5c; }
-      .opus-row .on { fill: #5b82ff; stroke: #5b82ff; }
       .num { fill: #e6ecf5; }
-      .opus { fill: #5b82ff; }
-      .opus-text { fill: #0f2340; }
+      .ask { stroke: #7d9cff; }
+      .ask-text { fill: #7d9cff; }
     }
   </style>
 
@@ -57,7 +58,7 @@
   </g>
   <line class="rule" x1="24" y1="122" x2="856" y2="122"/>
 
-  <g class="opus-row" transform="translate(0 152)">
+  <g class="sonnet-row" transform="translate(0 152)">
     <text class="caret" x="32" y="5">&gt;</text>
     <text class="prompt" x="50" y="5">add validation to the login form</text>
     <g transform="translate(360 -7)">
@@ -67,13 +68,13 @@
       <rect class="cell" x="90" width="12" height="14" rx="2"/><rect class="cell" x="105" width="12" height="14" rx="2"/>
     </g>
     <text class="num" x="480" y="5">5</text>
-    <rect class="opus" x="512" y="-13" width="128" height="26" rx="13"/>
-    <text class="chip-text opus-text" x="576" y="5" text-anchor="middle">Opus · medium</text>
-    <text class="note" x="660" y="5">real work, back to Opus</text>
+    <rect class="sonnet" x="512" y="-13" width="128" height="26" rx="13"/>
+    <text class="chip-text sonnet-text" x="576" y="5" text-anchor="middle">Sonnet · high</text>
+    <text class="note" x="660" y="5">real work: Sonnet is enough</text>
   </g>
   <line class="rule" x1="24" y1="182" x2="856" y2="182"/>
 
-  <g class="opus-row" transform="translate(0 212)">
+  <g class="haiku-row" transform="translate(0 212)">
     <text class="caret" x="32" y="5">&gt;</text>
     <text class="prompt" x="50" y="5">which files did you touch?</text>
     <g transform="translate(360 -7)">
@@ -83,29 +84,29 @@
       <rect class="cell" x="90" width="12" height="14" rx="2"/><rect class="cell" x="105" width="12" height="14" rx="2"/>
     </g>
     <text class="num" x="480" y="5">2</text>
-    <rect class="opus" x="512" y="-13" width="128" height="26" rx="13"/>
-    <text class="chip-text opus-text" x="576" y="5" text-anchor="middle">Opus · medium</text>
-    <text class="note" x="660" y="5">waits for a second one</text>
+    <rect class="haiku" x="512" y="-13" width="128" height="26" rx="13"/>
+    <text class="chip-text haiku-text" x="576" y="5" text-anchor="middle">Haiku · medium</text>
+    <text class="note" x="660" y="5">light request: down at once</text>
   </g>
   <line class="rule" x1="24" y1="242" x2="856" y2="242"/>
 
-  <g class="haiku-row" transform="translate(0 272)">
+  <g class="sonnet-row" transform="translate(0 272)">
     <text class="caret" x="32" y="5">&gt;</text>
-    <text class="prompt" x="50" y="5">and where is the test?</text>
+    <text class="prompt" x="50" y="5">now add a test for it</text>
     <g transform="translate(360 -7)">
       <rect class="cell on" x="0" width="12" height="14" rx="2"/><rect class="cell on" x="15" width="12" height="14" rx="2"/>
-      <rect class="cell" x="30" width="12" height="14" rx="2"/><rect class="cell" x="45" width="12" height="14" rx="2"/>
-      <rect class="cell" x="60" width="12" height="14" rx="2"/><rect class="cell" x="75" width="12" height="14" rx="2"/>
+      <rect class="cell on" x="30" width="12" height="14" rx="2"/><rect class="cell on" x="45" width="12" height="14" rx="2"/>
+      <rect class="cell on" x="60" width="12" height="14" rx="2"/><rect class="cell" x="75" width="12" height="14" rx="2"/>
       <rect class="cell" x="90" width="12" height="14" rx="2"/><rect class="cell" x="105" width="12" height="14" rx="2"/>
     </g>
-    <text class="num" x="480" y="5">2</text>
-    <rect class="haiku" x="512" y="-13" width="128" height="26" rx="13"/>
-    <text class="chip-text haiku-text" x="576" y="5" text-anchor="middle">Haiku · medium</text>
-    <text class="note" x="660" y="5">second in a row: down</text>
+    <text class="num" x="480" y="5">5</text>
+    <rect class="sonnet" x="512" y="-13" width="128" height="26" rx="13"/>
+    <text class="chip-text sonnet-text" x="576" y="5" text-anchor="middle">Sonnet · high</text>
+    <text class="note" x="660" y="5">back to Sonnet, cache warm</text>
   </g>
   <line class="rule" x1="24" y1="302" x2="856" y2="302"/>
 
-  <g class="opus-row" transform="translate(0 332)">
+  <g class="sonnet-row" transform="translate(0 332)">
     <text class="caret" x="32" y="5">&gt;</text>
     <text class="prompt" x="50" y="5">it doesn't work, redo it</text>
     <g transform="translate(360 -7)">
@@ -115,8 +116,8 @@
       <rect class="cell" x="90" width="12" height="14" rx="2"/><rect class="cell" x="105" width="12" height="14" rx="2"/>
     </g>
     <text class="num" x="480" y="5">6</text>
-    <rect class="opus" x="512" y="-13" width="128" height="26" rx="13"/>
-    <text class="chip-text opus-text" x="576" y="5" text-anchor="middle">Opus · high</text>
-    <text class="note" x="660" y="5">a redo runs one tier up</text>
+    <rect class="ask" x="512.75" y="-12.25" width="126.5" height="24.5" rx="12.25"/>
+    <text class="chip-text ask-text" x="576" y="5" text-anchor="middle">Opus · high?</text>
+    <text class="note" x="660" y="5">redo one tier up: asks first</text>
   </g>
 </svg>

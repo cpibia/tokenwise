@@ -1,7 +1,16 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { parseAssessment } from './assessor'
-import { type Assessment, type SessionView, awaitsGoAhead, freshStartReason, isConfirmation, plan, targetTier } from './policy'
+import {
+  type Assessment,
+  type SessionView,
+  awaitsGoAhead,
+  freshStartReason,
+  isConfirmation,
+  plan,
+  switchPaysOff,
+  targetTier,
+} from './policy'
 import { displayName, effortOn } from './tiers'
 
 const OPUS = 'claude-opus-5-5'
@@ -15,7 +24,6 @@ function sessionOn(model: string, overrides: Partial<SessionView> = {}): Session
     contextTokens: 30_000,
     active: null,
     settled: true,
-    recentTiers: [],
     lastRunTier: null,
     keptModel: null,
     homeModel: null,
@@ -47,10 +55,9 @@ describe('plan', () => {
     expect(decision).toEqual({ kind: 'apply', tier: 6, level: { model: OPUS, effort: 'high' }, note: 'effort raised' })
   })
 
-  test('effort waits for a second light request before coming down', () => {
-    const view = sessionOn(OPUS, { sessionEffort: 'high', recentTiers: [6] })
-    expect(plan(view, assessed(4)).kind).toBe('stay')
-    expect(plan({ ...view, recentTiers: [6, 4] }, assessed(4)).kind).toBe('apply')
+  test('effort comes down at once, since changing it keeps the cache', () => {
+    const view = sessionOn(OPUS, { sessionEffort: 'high', contextTokens: 80_000 })
+    expect(plan(view, assessed(4))).toEqual({ kind: 'apply', tier: 4, level: { model: OPUS, effort: 'medium' }, note: 'effort lowered' })
   })
 
   test('work beyond the model in use asks before switching', () => {
@@ -83,12 +90,12 @@ describe('plan', () => {
       level: { model: HAIKU, effort: 'medium' },
       note: 'lighter model for a light request',
     })
-    const next = plan({ ...view, active: { model: HAIKU, effort: 'medium' }, recentTiers: [2] }, assessed(5))
-    expect(next.kind === 'apply' && next.level).toEqual({ model: OPUS, effort: 'medium' })
+    const next = plan({ ...view, active: { model: HAIKU, effort: 'medium' } }, assessed(5))
+    expect(next.kind === 'apply' && next.level).toEqual({ model: SONNET, effort: 'high' })
   })
 
   test('work after a light request goes back to the session model without asking', () => {
-    const view = sessionOn(SONNET, { active: { model: HAIKU, effort: 'low' }, recentTiers: [1] })
+    const view = sessionOn(SONNET, { active: { model: HAIKU, effort: 'low' } })
     expect(plan(view, assessed(4))).toEqual({
       kind: 'apply',
       tier: 4,
@@ -97,18 +104,19 @@ describe('plan', () => {
     })
   })
 
-  test('a light request in the middle of heavy work waits before moving to Haiku', () => {
-    const view = sessionOn(OPUS, { sessionEffort: 'high', recentTiers: [6] })
-    expect(plan(view, assessed(2)).kind).toBe('stay')
-    const decision = plan({ ...view, recentTiers: [6, 2] }, assessed(2))
-    expect(decision.kind === 'apply' && decision.level.model).toBe(HAIKU)
+  test('a light request in the middle of heavy work moves to Haiku at once', () => {
+    const decision = plan(sessionOn(OPUS, { sessionEffort: 'high' }), assessed(2))
+    expect(decision.kind === 'apply' && decision.level).toEqual({ model: HAIKU, effort: 'medium' })
   })
 
-  test('a large context or a redo keeps light requests on the session model', () => {
-    const large = plan(sessionOn(OPUS, { contextTokens: 150_000 }), assessed(1))
-    expect(large.kind === 'apply' && large.level).toEqual({ model: OPUS, effort: 'low' })
-    const redo = plan(sessionOn(OPUS, { lastRunTier: 1 }), assessed(1, { rework: true }))
-    expect(redo.kind === 'apply' && redo.level.model).toBe(OPUS)
+  test('light requests move to Haiku on a large context too', () => {
+    const decision = plan(sessionOn(OPUS, { contextTokens: 150_000 }), assessed(1))
+    expect(decision.kind === 'apply' && decision.level).toEqual({ model: HAIKU, effort: 'low' })
+  })
+
+  test('a redo keeps a light request on the session model', () => {
+    const decision = plan(sessionOn(OPUS, { lastRunTier: 1 }), assessed(1, { rework: true }))
+    expect(decision.kind === 'apply' && decision.level.model).toBe(OPUS)
   })
 
   test('the first working request runs on the tier level even below the session model', () => {
@@ -121,7 +129,7 @@ describe('plan', () => {
   })
 
   test('work after a light request goes back to the model the session settled on', () => {
-    const view = sessionOn(OPUS, { homeModel: SONNET, active: { model: HAIKU, effort: 'low' }, recentTiers: [1] })
+    const view = sessionOn(OPUS, { homeModel: SONNET, active: { model: HAIKU, effort: 'low' } })
     expect(plan(view, assessed(4))).toEqual({
       kind: 'apply',
       tier: 4,
@@ -140,6 +148,19 @@ describe('plan', () => {
     expect(decision.kind === 'apply' && decision.level).toEqual({ model: OPUS, effort: 'medium' })
   })
 
+  test('a session already moved to the tier model stays there on a large context', () => {
+    const view = sessionOn(OPUS, { active: { model: SONNET, effort: 'high' }, contextTokens: 120_000 })
+    expect(plan(view, assessed(4)).kind).toBe('stay')
+  })
+
+  test('after a light request, the way back weighs the warm cache of the session model', () => {
+    const view = sessionOn(OPUS, { active: { model: HAIKU, effort: 'low' } })
+    const large = plan({ ...view, contextTokens: 120_000 }, assessed(4))
+    expect(large.kind === 'apply' && large.level).toEqual({ model: OPUS, effort: 'medium' })
+    const small = plan({ ...view, contextTokens: 20_000 }, assessed(4))
+    expect(small.kind === 'apply' && small.level).toEqual({ model: SONNET, effort: 'high' })
+  })
+
   test('a redo on a small context does not move to a lighter model', () => {
     const decision = plan(sessionOn(OPUS, { sessionEffort: 'low', lastRunTier: 3 }), assessed(3, { rework: true }))
     expect(decision.kind === 'apply' && decision.level.model).toBe(OPUS)
@@ -152,6 +173,28 @@ describe('plan', () => {
       expect(decision.switchesModel).toBe(false)
       expect(decision.wider).toEqual({ model: OPUS, effort: 'medium' })
     }
+  })
+})
+
+describe('switchPaysOff', () => {
+  test('Haiku pays off for light requests at any usual context size', () => {
+    expect(switchPaysOff(OPUS, HAIKU, 30_000, 1)).toBe(true)
+    expect(switchPaysOff(OPUS, HAIKU, 300_000, 1)).toBe(true)
+  })
+
+  test('Sonnet pays off for everyday work only while the context is small', () => {
+    expect(switchPaysOff(OPUS, SONNET, 30_000, 4)).toBe(true)
+    expect(switchPaysOff(OPUS, SONNET, 60_000, 4)).toBe(false)
+    expect(switchPaysOff(OPUS, SONNET, 30_000, 3)).toBe(false)
+  })
+
+  test('the gap from Fable is wider, so the switch pays off on a larger context', () => {
+    expect(switchPaysOff('claude-fable-5-2', SONNET, 100_000, 4)).toBe(true)
+  })
+
+  test('a model never pays off against itself or a cheaper one', () => {
+    expect(switchPaysOff(SONNET, SONNET, 30_000, 4)).toBe(false)
+    expect(switchPaysOff(SONNET, OPUS, 10_000, 4)).toBe(false)
   })
 })
 
@@ -227,7 +270,7 @@ describe('parseAssessment', () => {
 
 describe('tiers', () => {
   test('a weaker model cannot take a heavier tier', () => {
-    expect(effortOn(SONNET, 5)).toBe(null)
+    expect(effortOn(SONNET, 6)).toBe(null)
     expect(effortOn(OPUS, 3)).toBe('low')
   })
 

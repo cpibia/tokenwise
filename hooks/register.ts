@@ -9,7 +9,6 @@ import {
   type FreshStartReason,
   type Plan,
   type SessionView,
-  CHEAP_SWITCH_MAX_CONTEXT,
   awaitsGoAhead,
   currentLevel,
   freshStartReason,
@@ -38,6 +37,8 @@ const RESTART_DELAY_MS = 100
 const CLASSIFIER_TIMEOUT_MS = 20_000
 const CLASSIFIER_MAX_TOKENS = 300
 const PERSON_ORIGINS = new Set(['composer', 'bridge', 'sdk'])
+// Below this context, moving up to a stronger model re-reads little without the cache.
+const SHORT_CONVERSATION_TOKENS = 40_000
 const EVALUATION_FILE = 'eval.jsonl'
 const EVALUATION_CONCURRENCY = 4
 const JOURNAL_FILE = /^\d{4}-\d{2}-\d{2}(\..+)?\.jsonl$/
@@ -183,7 +184,6 @@ function view(sessionModel: string, contextTokens = 0): SessionView {
     contextTokens,
     active: session.active,
     settled: session.settled,
-    recentTiers: session.recentTiers,
     lastRunTier: session.lastRunTier,
     keptModel: session.keptModel,
     homeModel: session.homeModel,
@@ -238,7 +238,7 @@ async function carryOut($: EngineInterface, decision: Plan, assessment: Assessme
   let question = text.recommend(recommendedName, assessment.reason)
   if (decision.switchesModel) {
     const tokens = (await $.session.usage()).context.tokens ?? 0
-    const cost = tokens < CHEAP_SWITCH_MAX_CONTEXT ? text.cheapSwitch : text.costlySwitch(Math.round(tokens / 1000))
+    const cost = tokens < SHORT_CONVERSATION_TOKENS ? text.cheapSwitch : text.costlySwitch(Math.round(tokens / 1000))
     question = text.needsStronger(recommendedName, assessment.reason, cost)
   }
   if (decision.wider) {

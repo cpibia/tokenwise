@@ -8,6 +8,13 @@ All notable changes to this project are documented in this file. The format foll
 
 - `scripts/compare-usage.sh` compares cost per request, context re-read and model calls before and after installing tokenwise, from the local Claude Code transcripts, over two windows of equal days or equal requests.
 
+### Changed
+
+- A move to a lighter model is decided by its cost: the context written to the new model's cache against what the next requests save there, from list prices and the measured calls and output per tier. It replaces the fixed 40k limit for Sonnet and the 100k limit for Haiku, so light requests reach Haiku on large contexts too.
+- Effort comes down at once instead of after two lighter requests in a row: changing effort keeps the prompt cache. Light requests no longer wait either.
+- Tier 5 (features, new scripts, deploys, production systems) runs on Sonnet 5.5 at high effort instead of Opus 5.5 at medium; Opus starts at tier 6. On a replay of the journal this moved about three quarters of the Opus requests to Sonnet.
+- Reading data from connected tools (analytics, Search Console, dashboards, tickets, mail) or looking up a person, company or site on the web, and reporting on it, is tier 4 in the classifier's scale, and client data alone no longer makes work tier 5.
+
 ## [1.1.1] - 2026-11-16
 
 ### Fixed

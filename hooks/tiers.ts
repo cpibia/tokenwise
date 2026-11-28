@@ -11,7 +11,7 @@ export const TIERS: Record<TierId, Level> = {
   2: { model: 'claude-haiku-5-5', effort: 'medium' },
   3: { model: 'claude-sonnet-5-5', effort: 'medium' },
   4: { model: 'claude-sonnet-5-5', effort: 'high' },
-  5: { model: 'claude-opus-5-5', effort: 'medium' },
+  5: { model: 'claude-sonnet-5-5', effort: 'high' },
   6: { model: 'claude-opus-5-5', effort: 'high' },
   7: { model: 'claude-opus-5-5', effort: 'xhigh' },
   8: { model: 'claude-fable-5-2', effort: 'high' },
@@ -25,12 +25,26 @@ const STRENGTH: Record<Family, number> = { haiku: 0, sonnet: 1, opus: 2, fable: 
 // effort on Opus and Fable; Fable keeps its default effort for anything that needs judgment.
 const EFFORT_BY_FAMILY: Record<Family, Partial<Record<TierId, Effort>>> = {
   haiku: { 1: 'low', 2: 'medium' },
-  sonnet: { 1: 'low', 2: 'low', 3: 'medium', 4: 'high' },
+  sonnet: { 1: 'low', 2: 'low', 3: 'medium', 4: 'high', 5: 'high' },
   opus: { 1: 'low', 2: 'low', 3: 'low', 4: 'medium', 5: 'medium', 6: 'high', 7: 'xhigh' },
   fable: { 1: 'low', 2: 'low', 3: 'low', 4: 'medium', 5: 'high', 6: 'high', 7: 'high', 8: 'high' },
 }
 
 const CEILING_EFFORT: Record<Family, Effort> = { haiku: 'high', sonnet: 'high', opus: 'xhigh', fable: 'high' }
+
+export type Price = { input: number; cacheRead: number; output: number }
+
+// List prices in dollars per million tokens for the models the tiers use.
+const PRICE_BY_FAMILY: Record<Family, Price> = {
+  haiku: { input: 0.1, cacheRead: 0.01, output: 0.5 },
+  sonnet: { input: 2, cacheRead: 0.1, output: 10 },
+  opus: { input: 4, cacheRead: 0.2, output: 20 },
+  fable: { input: 8, cacheRead: 0.2, output: 40 },
+}
+
+// Haiku 5.5 bills every token of a prompt above 100K at five times its base rate.
+const HAIKU_LONG_CONTEXT = 100_000
+const HAIKU_LONG_CONTEXT_FACTOR = 5
 
 export function familyOf(model: string): Family {
   const match = /(haiku|sonnet|opus|fable)/.exec(model.toLowerCase())?.[1]
@@ -61,6 +75,20 @@ export function effortOn(model: string, tier: TierId): Effort | null {
 
 export function ceilingEffort(model: string): Effort {
   return CEILING_EFFORT[familyOf(model)]
+}
+
+export function priceOf(model: string, contextTokens: number): Price {
+  const family = familyOf(model)
+  const price = PRICE_BY_FAMILY[family]
+  if (family !== 'haiku' || contextTokens <= HAIKU_LONG_CONTEXT) {
+    return price
+  }
+
+  return {
+    input: price.input * HAIKU_LONG_CONTEXT_FACTOR,
+    cacheRead: price.cacheRead * HAIKU_LONG_CONTEXT_FACTOR,
+    output: price.output * HAIKU_LONG_CONTEXT_FACTOR,
+  }
 }
 
 export function compareEffort(a: Effort, b: Effort): number {
