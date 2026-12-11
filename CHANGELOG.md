@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-11
+
 ### Added
 
 - `scripts/compare-usage.sh` compares cost per request, context re-read and model calls before and after installing tokenwise, from the local Claude Code transcripts, over two windows of equal days or equal requests.
@@ -53,7 +55,8 @@ All notable changes to this project are documented in this file. The format foll
 - Local decision journal, the `/tokenwise` command and the `~` prefix to skip one request.
 - English and Italian interface.
 
-[Unreleased]: https://github.com/cpibia/tokenwise/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/cpibia/tokenwise/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/cpibia/tokenwise/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/cpibia/tokenwise/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/cpibia/tokenwise/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/cpibia/tokenwise/releases/tag/v1.0.0
